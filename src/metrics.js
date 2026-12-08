@@ -148,10 +148,15 @@ function dailySeries(rows, expectedDates, service) {
     throw new TypeError('expectedDates must be an array');
   }
 
+  const services = service == null ? [...new Set(rows.map(row => row.service))] : [];
   return expectedDates.map(date => {
+    const incomplete = service == null && services.some(name => !rows.some(row => row.date === date && row.service === name));
     const matching = rows.filter(row => row.date === date && (service === undefined || row.service === service));
+    if (incomplete) {
+      return { date, requests: null, errors: null, errorRate: null, p95: null, cost: null, incomplete: true };
+    }
     if (matching.length === 0) {
-      return { date, requests: null, errors: null, errorRate: null, p95: null, cost: null };
+      return { date, requests: null, errors: null, errorRate: null, p95: null, cost: null, incomplete: true };
     }
 
     let requests = 0;
@@ -200,7 +205,8 @@ function dailySeries(rows, expectedDates, service) {
       errors: hasErrors ? errors : null,
       errorRate: hasRateRequests && rateRequests !== 0 && hasRateErrors ? rateErrors / rateRequests : null,
       p95: p95Count ? p95Total / p95Count : null,
-      cost: costCount ? costTotal : null
+      cost: costCount ? costTotal : null,
+      incomplete: false
     };
   });
 }

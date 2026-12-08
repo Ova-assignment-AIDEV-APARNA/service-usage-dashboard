@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Service usage</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root { color-scheme: light; --ink:#172b3a; --muted:#6b7c89; --line:#e2e9ed; --paper:#fff; --wash:#f4f7f8; --blue:#2878a6; --teal:#168578; --amber:#a75b12; }
+    * { box-sizing:border-box }
+    body { margin:0; background:var(--wash); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif }
+    main { width:min(1120px,calc(100% - 40px)); margin:44px auto 36px }
+    header { margin-bottom:25px }
+    .eyebrow { margin:0 0 5px; color:var(--blue); font-size:12px; font-weight:750; letter-spacing:.12em; text-transform:uppercase }
+    h1 { margin:0; font-size:clamp(26px,4vw,36px); letter-spacing:-.04em }
+    h2 { margin:0; font-size:17px; letter-spacing:-.02em }
+    .subtle { margin:5px 0 0; color:var(--muted); font-size:13px }
+    .panel { margin-top:18px; padding:22px 24px; border:1px solid var(--line); border-radius:14px; background:var(--paper); box-shadow:0 3px 12px #253b4a08 }
+    .attention { border-color:#f0d4b5; background:#fffaf4 }
+    .attention h2 { color:var(--amber) }
+    .alerts { display:grid; gap:8px; margin-top:10px }
+    .alert { padding:11px 13px; border:1px solid #f1dfcd; border-radius:9px; background:#fff; color:#59422d; font-size:13px }
+    .alert strong { color:var(--ink) }
+    .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:18px }
+    .kpi { min-height:124px; padding:20px 22px; border:1px solid var(--line); border-radius:14px; background:var(--paper) }
+    .kpi-label { color:var(--muted); font-size:13px; font-weight:600 }
+    .kpi-value { margin-top:9px; font-size:29px; font-weight:720; letter-spacing:-.04em; font-variant-numeric:tabular-nums }
+    .kpi-change { margin-top:3px; color:var(--muted); font-size:12px }
+    .toolbar { display:flex; flex-wrap:wrap; align-items:end; gap:14px; margin:26px 0 18px }
+    .toolbar-label { display:grid; gap:6px; color:#526574; font-size:12px; font-weight:650 }
+    select,input { height:40px; min-width:190px; padding:0 12px; border:1px solid #ced9df; border-radius:8px; background:#fff; color:var(--ink); font:inherit }
+    input { min-width:155px }
+    select:focus,input:focus { outline:3px solid #2878a626; border-color:var(--blue) }
+    .panel-head { display:flex; align-items:start; justify-content:space-between; gap:14px; margin-bottom:16px }
+    .chart-wrap { height:310px }
+    .table-wrap { overflow-x:auto }
+    table { width:100%; border-collapse:collapse; white-space:nowrap; font-size:13px }
+    th { padding:10px 12px; color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.06em; text-align:right; text-transform:uppercase }
+    td { padding:13px 12px; border-top:1px solid var(--line); text-align:right; font-variant-numeric:tabular-nums }
+    th:first-child,td:first-child { text-align:left }
+    td:first-child { font-weight:650 }
+    .rank { display:inline-grid; width:23px; height:23px; margin-right:8px; place-items:center; border-radius:7px; background:#edf3f6; color:#577082; font-size:11px }
+    .change { font-weight:650 }
+    .up { color:#b54d38 }.down { color:var(--teal) }.neutral { color:var(--muted) }
+    footer { padding:22px 4px 0; color:var(--muted); font-size:13px; text-align:center }
+    footer details ul { text-align:left }
+    a { color:var(--blue); font-weight:650; text-decoration:none } a:hover { text-decoration:underline }
+    .empty { padding:20px 12px; color:var(--muted); text-align:center }
+    .error { padding:12px 15px; border:1px solid #e8b7b0; border-radius:9px; background:#fff5f3; color:#8b3025 }
+    @media(max-width:650px) { main { width:calc(100% - 24px); margin:26px auto } .kpis { grid-template-columns:1fr } .kpi { min-height:auto } .panel { padding:18px 15px } .chart-wrap { height:260px } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><p class="eyebrow">Operations overview</p><h1>Service usage</h1><p class="subtle">Usage, reliability, and cost across your services.</p></header>
+    <section id="attention" class="panel attention" hidden aria-live="polite"><h2>Needs attention</h2><div id="alerts" class="alerts"></div></section>
+    <section id="kpis" class="kpis" aria-label="Usage summary"></section>
+    <section class="toolbar" aria-label="Dashboard filters">
+      <label class="toolbar-label">Service<select id="service"><option value="">All services</option></select></label>
+      <label class="toolbar-label">From<input id="from" type="date"></label>
+      <label class="toolbar-label">To<input id="to" type="date"></label>
+    </section>
+    <section class="panel"><div class="panel-head"><div><h2>Daily trend</h2><p class="subtle">Error rate and p95 latency by day</p></div><span id="range-label" class="subtle"></span></div><div class="chart-wrap"><canvas id="trend" aria-label="Daily error rate and p95 latency trend" role="img"></canvas></div></section>
+    <section class="panel"><div class="panel-head"><div><h2>Service changes</h2><p class="subtle">Ranked by the largest change across the latest 7 days vs. the 7 days before.</p></div></div><div class="table-wrap"><table><thead><tr><th>Service</th><th>Error rate</th><th>Change</th><th>Avg. p95</th><th>Change</th><th>Daily cost</th><th>Change</th></tr></thead><tbody id="service-rows"></tbody></table></div></section>
+    <footer id="footer">Loading data quality…</footer>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const state = { chart: null, services: [], table: [], quality: null, refreshId: 0 };
+    const number = (value, digits = 1) => value == null || !Number.isFinite(value) ? '—' : new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(value);
+    const pct = (value, digits = 1) => value == null || !Number.isFinite(value) ? '—' : `${number(value * 100, digits)}%`;
+    const currency = value => value == null || !Number.isFinite(value) ? '—' : new Intl.NumberFormat(undefined, { style:'currency', currency:'USD', maximumFractionDigits:2 }).format(value);
+    const ratio = value => value == null || !Number.isFinite(value) ? '<span class="neutral">—</span>' : `<span class="change ${value > 1 ? 'up' : value < 1 ? 'down' : 'neutral'}">${value > 1 ? '+' : ''}${number((value - 1) * 100)}%</span>`;
+    async function getJSON(url) { const response = await fetch(url); if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error || `Request failed (${response.status})`); } return response.json(); }
+    function query() { const params = new URLSearchParams(); if ($('service').value) params.set('service', $('service').value); if ($('from').value) params.set('from', $('from').value); if ($('to').value) params.set('to', $('to').value); return params.toString(); }
+    function renderAlerts(items) {
+      const grouped = new Map();
+      for (const item of items) {
+        if (!grouped.has(item.service)) grouped.set(item.service, {});
+        grouped.get(item.service)[item.metric] = item;
+      }
+      $('attention').hidden = grouped.size === 0;
+      $('alerts').innerHTML = [...grouped].map(([service, metrics]) => {
+        const parts = [];
+        const error = metrics.errorRate;
+        const p95 = metrics.averageP95;
+        if (error) parts.push(`error rate ${pct(error.previous, 2)} → ${pct(error.current, 2)} (${number(error.ratio, 1)}×)`);
+        if (p95) parts.push(`p95 ${number(p95.previous, 0)} → ${number(p95.current, 0)} ms (${number(p95.ratio, 1)}×)`);
+        return `<div class="alert"><strong>${service}:</strong> ${parts.join(', ')} vs previous 7 days</div>`;
+      }).join('');
+    }
+    function renderSummary(data, selectedService) {
+      const attentions = [...new Set(state.alerts.map(item => item.service))];
+      const cards = [{ label:'Error rate', value:pct(data.current.errorRate), change:data.change.errorRate, detail:'latest 7 days vs. prior 7 days' }, selectedService ? { label:'Average p95 latency', value:`${number(data.current.averageP95, 0)} ms`, change:data.change.averageP95, detail:'latest 7 days vs. prior 7 days' } : { label:`Needs attention: ${attentions.length} ${attentions.length === 1 ? 'service' : 'services'}`, value:attentions.length ? attentions.join(', ') : 'None', change:null, detail:'services above alert thresholds' }, { label:'Daily cost', value:currency(data.current.cost), change:data.change.cost, detail:'latest 7 days vs. prior 7 days' }];
+      $('kpis').innerHTML = cards.map(card => `<article class="kpi"><div class="kpi-label">${card.label}</div><div class="kpi-value">${card.value}</div><div class="kpi-change">${card.change == null ? card.detail : `${ratio(card.change)} <span style="font-weight:400">${card.detail}</span>`}</div></article>`).join('');
+    }
+    function renderChart(series) {
+      const ctx = $('trend').getContext('2d');
+      if (state.chart) state.chart.destroy();
+      const allServices = !$('service').value;
+      const datasets = [{ label:'Error rate', data:series.map(point => point.errorRate == null ? null : point.errorRate * 100), borderColor:'#2878a6', backgroundColor:'#2878a61b', tension:.3, borderWidth:2.5, pointRadius:2.5, pointHoverRadius:5, spanGaps:false, yAxisID:'y' }];
+      if (!allServices) datasets.push({ label:'p95 latency', data:series.map(point => point.p95), borderColor:'#168578', tension:.3, borderWidth:2.5, pointRadius:2.5, pointHoverRadius:5, spanGaps:false, yAxisID:'y1' });
+      state.chart = new Chart(ctx, { type:'line', data:{ labels:series.map(point => point.date), datasets }, options:{ responsive:true, maintainAspectRatio:false, interaction:{ intersect:false, mode:'index' }, plugins:{ legend:{ display:true, labels:{ color:'#526574', usePointStyle:true, boxWidth:8 } }, tooltip:{ callbacks:{ label:context => ` ${context.dataset.label}: ${context.dataset.label === 'Error rate' ? `${number(context.parsed.y, 2)}%` : `${number(context.parsed.y, 0)} ms`}` } } }, scales:{ x:{ grid:{ display:false }, ticks:{ maxTicksLimit:8, color:'#71818c' } }, y:{ type:'linear', position:'left', beginAtZero:true, title:{ display:true, text:'Error rate (%)', color:'#2878a6' }, grid:{ color:'#edf1f3' }, ticks:{ color:'#71818c', callback:value => `${number(value, 1)}%` } }, ...(allServices ? {} : { y1:{ type:'linear', position:'right', beginAtZero:true, title:{ display:true, text:'p95 latency (ms)', color:'#168578' }, grid:{ drawOnChartArea:false }, ticks:{ color:'#71818c', callback:value => `${number(value, 0)} ms` } } }) } } });
+      $('range-label').textContent = series.length ? `${series[0].date} – ${series[series.length - 1].date}` : '';
+    }
+    function renderTable(table) {
+      const selected = $('service').value;
+      const items = table.filter(item => !selected || item.service === selected);
+      $('service-rows').innerHTML = items.length ? items.map((item,index) => `<tr><td><span class="rank">${index + 1}</span>${item.service}</td><td>${pct(item.errorRate)}</td><td>${ratio(item.errorRateChange)}</td><td>${item.p95 == null ? '—' : `${number(item.p95, 0)} ms`}</td><td>${ratio(item.p95Change)}</td><td>${currency(item.cost)}</td><td>${ratio(item.costChange)}</td></tr>`).join('') : '<tr><td class="empty" colspan="7">No services match this filter.</td></tr>';
+    }
+    function renderFooter(data) {
+      const words = { invalid_record:'invalid records removed', date_format:'malformed dates removed', service_normalized:'service names normalized', duplicate_identical:'identical duplicates removed', duplicate_conflicting:'conflicting duplicates resolved', missing_p95:'missing p95 values noted', numeric_string:'numeric strings converted', invalid_number:'invalid numbers cleared', zero_requests:'zero request days noted', errors_exceed_requests:'inconsistent error counts flagged', negative_cost:'negative costs excluded', missing_day:'missing service days detected' };
+      $('footer').innerHTML = `<details><summary>${data.issues.length} data issues handled</summary><ul>${data.issues.map(issue => `<li>${words[issue.type] || issue.type.replaceAll('_',' ')}${issue.service ? ` for ${issue.service}` : ''}${issue.date ? ` on ${issue.date}` : ''}</li>`).join('')}</ul></details>`;
+    }
+    async function refresh() {
+      const id = ++state.refreshId;
+      const params = query(), selected = $('service').value;
+      $('kpis').setAttribute('aria-busy','true');
+      try {
+        const [summary, series, table, alerts, quality] = await Promise.all([getJSON(`/api/summary${selected ? `?service=${encodeURIComponent(selected)}` : ''}`), getJSON(`/api/series${params ? `?${params}` : ''}`), getJSON('/api/services/table'), getJSON('/api/alerts'), getJSON('/api/data-quality')]);
+        if (id !== state.refreshId) return;
+        state.alerts = alerts;
+        renderAlerts(alerts); renderSummary(summary, selected); renderChart(series); renderTable(table); renderFooter(quality);
+        $('kpis').removeAttribute('aria-busy');
+      } catch (error) {
+        if (id !== state.refreshId) return;
+        $('kpis').removeAttribute('aria-busy');
+        $('kpis').innerHTML = `<div class="error" style="grid-column:1/-1">Could not load dashboard data: ${error.message}</div>`;
+      }
+    }
+    async function init() {
+      try {
+        state.services = await getJSON('/api/services');
+        $('service').insertAdjacentHTML('beforeend', state.services.map(service => `<option value="${service}">${service}</option>`).join(''));
+        $('service').addEventListener('change', refresh);
+        $('from').addEventListener('change', refresh); $('to').addEventListener('change', refresh);
+        await refresh();
+      } catch (error) { $('kpis').innerHTML = `<div class="error" style="grid-column:1/-1">Could not load dashboard data: ${error.message}</div>`; }
+    }
+    init();
+  </script>
+</body>
+</html>

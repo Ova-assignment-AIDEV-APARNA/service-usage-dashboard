@@ -81,7 +81,7 @@ app.get('/api/data-quality', (req, res) => {
 if (require.main === module) {
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, () => {
-    console.log(`Service usage dashboard listening on port ${port}`);
+    console.log(`Dashboard running at http://localhost:${port}`);
   });
 }
 
