@@ -196,15 +196,27 @@ function clean(records) {
 
   const presentDays = new Set(rows.map(row => `${row.service}\u0000${row.date}`));
   const services = [...new Set(rows.map(row => row.service))];
+  const missingDaysByDate = new Map();
   for (const service of services) {
     for (const date of expectedDates) {
       if (!presentDays.has(`${service}\u0000${date}`)) {
+        if (!missingDaysByDate.has(date)) missingDaysByDate.set(date, []);
+        missingDaysByDate.get(date).push(service);
         addIssue('missing_day', {
           service,
           date,
           message: `No usage record for ${service} on ${date}.`
         });
       }
+    }
+  }
+
+  for (const issue of issues) {
+    if (issue.type !== 'duplicate_conflicting') continue;
+    const missingServices = missingDaysByDate.get(issue.date) || [];
+    issue.note = "Dropped row's values don't match this service; check whether it belongs to a service with a missing day on the same date.";
+    if (missingServices.length > 0) {
+      issue.note += ` It may possibly belong to ${missingServices.join(', ')}.`;
     }
   }
 
